@@ -26,6 +26,8 @@ LEVEL_COLOURS = {"Low": "#FBD3A8", "Moderate": "#F08A3C", "High": "#A83F0B"}
 ORANGE = "#E2711D"
 HEADING = "#7A3206"
 INK = "#3D3530"
+LABEL = "#1F1B18"
+FONT = "Arial, Helvetica, sans-serif"
 SMALL_GROUP = 15
 BOX_NOTE = "Each dot is one nurse. The box holds the middle half of the scores and the line inside it is the median."
 LEVEL_NOTE = "Each bar adds up to 100%. Segments under 7% have no label; hover to see the value."
@@ -98,11 +100,20 @@ def finding(html):
     st.markdown(f'<div class="finding">{html}</div>', unsafe_allow_html=True)
 
 
-def show(fig, key, note=None, height=430):
-    fig.update_layout(template="plotly_white", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=height, margin=dict(t=60, l=10, r=10, b=10),
-                      font=dict(size=13, color=INK), title_font=dict(size=16, color=HEADING))
+def show(fig, key, note=None, height=440, save_width=800, tick_size=14):
+    """Show a chart in a card, with bold labels and a high-resolution download button."""
+    fig.update_layout(template="plotly_white", paper_bgcolor="white", plot_bgcolor="white", height=height,
+                      margin=dict(t=60, l=10, r=20, b=10), font=dict(family=FONT, size=14, color=LABEL),
+                      title_font=dict(family=FONT, size=18, color=HEADING, weight="bold"),
+                      legend=dict(font=dict(family=FONT, size=14, color=LABEL, weight="bold"), title_text=""))
+    axis = dict(tickfont=dict(family=FONT, size=tick_size, color=LABEL, weight="bold"),
+                title_font=dict(family=FONT, size=15, color=LABEL, weight="bold"), automargin=True)
+    fig.update_xaxes(**axis, tickangle=0)
+    fig.update_yaxes(**axis)
+    picture = dict(format="png", filename=key, width=save_width, height=height, scale=4)
     with st.container(border=True, key=f"card_{key}"):
-        st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
+        st.plotly_chart(fig, width="stretch", key=key, theme=None,
+                        config={"displaylogo": False, "toImageButtonOptions": picture})
         if note:
             st.caption(note)
 
@@ -110,7 +121,7 @@ def show(fig, key, note=None, height=430):
 def with_n(data, factor, order):
     """Group labels that include the number of nurses, in a fixed order."""
     counts = data[factor].value_counts()
-    return {g: f"{g} (n = {counts[g]})" for g in order if g in counts.index}
+    return {g: f"{g}<br>(n = {counts[g]})" for g in order if g in counts.index}
 
 
 # --------------------------------
@@ -144,7 +155,7 @@ def level_chart(data, factor, order, title):
                     marker=dict(color=colour, line=dict(color="white", width=2)),
                     text=[f"{v:.0f}%" if v >= 7 else "" for v in tab[level]],
                     textposition="inside", insidetextanchor="middle", textangle=0,
-                    textfont=dict(color="white" if level == "High" else INK),
+                    textfont=dict(color="white" if level == "High" else LABEL, size=14, weight="bold"),
                     hovertemplate="%{y}<br>" + level + ": %{x:.1f}%<extra></extra>")
     fig.update_yaxes(autorange="reversed")
     fig.update_xaxes(range=[0, 100])
@@ -174,12 +185,13 @@ def mean_chart(data, factor, order, title):
     s = group_summary(data, factor, order)
     s["ci"] = s["ci"].fillna(0)
     fig = go.Figure(go.Scatter(
-        x=s["mean"], y=[f"{g} (n = {n})<br><b>{m:.1f}%</b>" for g, n, m in zip(s[factor], s["count"], s["mean"])],
+        x=s["mean"], y=[f"{g}<br>{m:.1f}% (n = {n})" for g, n, m in zip(s[factor], s["count"], s["mean"])],
         mode="markers",
         marker=dict(size=12, color=ORANGE), error_x=dict(array=s["ci"], thickness=2, color=ORANGE),
         hovertemplate="%{y}<br>Mean %{x:.1f}% ± %{error_x.array:.1f}<extra></extra>"))
     fig.add_vline(x=data[SCORE].mean(), line_dash="dot", line_color="#2F4858",
-                  annotation_text="Overall mean", annotation_position="bottom right")
+                  annotation_text="Overall mean", annotation_position="top right",
+                  annotation_font=dict(size=13, color=LABEL, weight="bold"))
     fig.update_yaxes(autorange="reversed")
     fig.update_layout(title=title, xaxis_title="Mean score (%) with 95% CI")
     return fig
@@ -349,7 +361,7 @@ with tab_both:
     mean = mean.where(count >= min_n)
     text = [[f"{m:.1f}%<br>n = {int(n)}" if pd.notna(m) else ""
              for m, n in zip(mr, nr)] for mr, nr in zip(mean.values, count.values)]
-    fig = go.Figure(go.Heatmap(z=mean.values, x=EXP_ORDER, y=EDU_ORDER, text=text, texttemplate="%{text}", textfont=dict(color=INK, size=13),
+    fig = go.Figure(go.Heatmap(z=mean.values, x=EXP_ORDER, y=EDU_ORDER, text=text, texttemplate="%{text}", textfont=dict(color=LABEL, size=14, weight="bold"),
                                colorscale=[[0, "#FFF1E2"], [1, "#F5A462"]], xgap=3, ygap=3, hoverongaps=False, showscale=False,
                                hovertemplate="%{y}, %{x}<br>%{text}<extra></extra>"))
     fig.update_xaxes(showgrid=False)
@@ -369,13 +381,14 @@ with tab_items:
         items = items[(view[ITEMS] == "Correct").mean().sort_values().index]
     fig = go.Figure(go.Heatmap(z=items.values, x=[c.upper() for c in items.columns], y=items.index,
                                colorscale=[[0, "#FFF4E8"], [0.5, "#F5A055"], [1, "#A83F0B"]], zmin=0, zmax=100, xgap=2, ygap=2,
-                               colorbar=dict(title="Correct (%)"),
+                               colorbar=dict(title=dict(text="Correct (%)", font=dict(size=13, weight="bold")),
+                                             tickfont=dict(size=12, color=LABEL, weight="bold")),
                                hovertemplate="%{x}, %{y}<br>%{z:.0f}% correct<extra></extra>"))
     fig.update_xaxes(type="category", dtick=1)
     fig.update_yaxes(autorange="reversed")
     fig.update_layout(title="Share of correct answers for each knowledge question (K1–K28)")
     small = [g for g in order if (view[factor] == g).sum() < SMALL_GROUP]
-    show(fig, "items_heat", "Darker cells mean more nurses answered correctly."
+    show(fig, "items_heat", save_width=1000, tick_size=12, note="Darker cells mean more nurses answered correctly."
          + (f" Small groups, read with caution: {', '.join(small)}." if small else ""))
     hardest = (view[ITEMS] == "Correct").mean().mul(100).nsmallest(3)
     finding("<b>Hardest questions:</b> " + ", ".join(f"{k.upper()} ({v:.0f}% correct)" for k, v in hardest.items()))
