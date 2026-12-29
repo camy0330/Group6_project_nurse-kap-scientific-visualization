@@ -46,6 +46,7 @@ MID_BLUE = "#75A9D1"
 LIGHT_BLUE = "#B9D5EA"
 PALE_BLUE = "#EAF3F9"
 TEAL = "#5A9D9A"
+
 TEXT = "#263746"
 MUTED = "#718096"
 
@@ -57,9 +58,15 @@ BLUE_PALETTE = [
     TEAL
 ]
 
+
+# ==========================================================
+# 3. CUSTOM CSS
+# ==========================================================
+
 st.markdown(
     """
     <style>
+
     .stApp {
         background-color: #F7FAFC;
         color: #263746;
@@ -141,14 +148,6 @@ st.markdown(
         margin-bottom: 15px;
     }
 
-    div[data-testid="stTabs"] button {
-        font-weight: 600;
-    }
-
-    div[data-testid="stTabs"] button[aria-selected="true"] {
-        color: #193B5A;
-    }
-
     </style>
     """,
     unsafe_allow_html=True
@@ -156,7 +155,7 @@ st.markdown(
 
 
 # ==========================================================
-# 3. LOAD DATASET
+# 4. LOAD DATASET
 # ==========================================================
 
 DATA_FILE = (
@@ -167,24 +166,28 @@ DATA_FILE = (
 
 @st.cache_data
 def load_data():
+
     return pd.read_csv(DATA_FILE)
 
 
 try:
+
     df = load_data()
 
 except Exception as error:
-    st.error(f"Unable to load the dataset: {error}")
+
+    st.error(f"Unable to load dataset: {error}")
     st.stop()
 
 
 # ==========================================================
-# 4. IDENTIFY DATASET COLUMNS
+# 5. IDENTIFY DATASET COLUMNS
 # ==========================================================
 
 def find_column(possible_names):
 
     for name in possible_names:
+
         if name in df.columns:
             return name
 
@@ -225,15 +228,15 @@ years_col = find_column([
 if practice_col is None or ward_col is None:
 
     st.error(
-        "The required Practice categories or Ward/Unit column "
-        "could not be found. Please check the CSV column names."
+        "Required dataset columns could not be found. "
+        "Please check the CSV column names."
     )
 
     st.stop()
 
 
 # ==========================================================
-# 5. DATA PREPARATION
+# 6. DATA PREPARATION
 # ==========================================================
 
 df = df.copy()
@@ -285,7 +288,7 @@ elif years_col:
 
 
 # ==========================================================
-# 6. PRACTICE CATEGORY COLOURS
+# 7. PRACTICE CATEGORY COLOURS
 # ==========================================================
 
 practice_categories = (
@@ -309,17 +312,24 @@ for category in practice_categories:
 
 
 # ==========================================================
-# 7. HEADER
+# 8. HEADER
 # ==========================================================
 
 st.markdown(
     f"""
     <div class="main-header">
-        <div class="section-label">Scientific Visualization | Group 6</div>
+
+        <div class="section-label">
+            SCIENTIFIC VISUALIZATION | GROUP 6
+        </div>
+
         <h1>{TITLE}</h1>
+
         <p>
-            {NAME} &nbsp; | &nbsp; Matric Number: {MATRIC}
+            {NAME} &nbsp; | &nbsp;
+            Matric Number: {MATRIC}
         </p>
+
     </div>
     """,
     unsafe_allow_html=True
@@ -327,10 +337,13 @@ st.markdown(
 
 
 # ==========================================================
-# 8. RESEARCH BACKGROUND
+# 9. RESEARCH BACKGROUND
 # ==========================================================
 
-with st.expander("Research Problem and Objective", expanded=False):
+with st.expander(
+    "Research Problem and Objective",
+    expanded=False
+):
 
     st.markdown("**Problem Statement**")
     st.write(PROBLEM)
@@ -340,13 +353,13 @@ with st.expander("Research Problem and Objective", expanded=False):
 
 
 # ==========================================================
-# 9. SIDEBAR FILTERS
+# 10. SIDEBAR FILTERS
 # ==========================================================
 
 st.sidebar.markdown("## Dashboard Filters")
 
 st.sidebar.caption(
-    "Use the filters to explore different groups of nurses."
+    "Select the groups of nurses you want to analyse."
 )
 
 ward_options = sorted(
@@ -379,11 +392,6 @@ else:
     experience_options = []
 
 
-if st.sidebar.button("Reset Filters"):
-
-    st.rerun()
-
-
 # Apply filters
 
 view = df[
@@ -402,20 +410,23 @@ if view.empty:
 
     st.warning(
         "No records match your selected filters. "
-        "Please adjust the filters."
+        "Please adjust your filters."
     )
 
     st.stop()
 
 
 # ==========================================================
-# 10. CALCULATE KEY INDICATORS
+# 11. KPI CALCULATIONS
 # ==========================================================
 
 total_nurses = len(view)
 
 practice_text = (
-    view[practice_col].fillna("").astype(str).str.lower()
+    view[practice_col]
+    .fillna("")
+    .astype(str)
+    .str.lower()
 )
 
 good_count = (
@@ -423,7 +434,9 @@ good_count = (
     & ~practice_text.str.contains("poor")
 ).sum()
 
-poor_count = practice_text.str.contains("poor").sum()
+poor_count = (
+    practice_text.str.contains("poor")
+).sum()
 
 good_percentage = good_count / total_nurses * 100
 
@@ -435,21 +448,9 @@ average_score = (
     else None
 )
 
-score_label = (
-    "Average Practice Score"
-    if score_col
-    else "Practice Score"
-)
-
-score_value = (
-    f"{average_score:.1f}%"
-    if score_col and pd.notna(average_score)
-    else "N/A"
-)
-
 
 # ==========================================================
-# 11. OVERVIEW KPI CARDS
+# 12. KPI CARDS
 # ==========================================================
 
 st.markdown(
@@ -459,8 +460,6 @@ st.markdown(
 
 st.markdown("### Practice Summary")
 
-kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-
 
 def show_kpi(column, label, value, note):
 
@@ -469,48 +468,65 @@ def show_kpi(column, label, value, note):
         st.markdown(
             f"""
             <div class="kpi-card">
-                <div class="kpi-label">{label}</div>
-                <div class="kpi-value">{value}</div>
-                <div class="kpi-note">{note}</div>
+
+                <div class="kpi-label">
+                    {label}
+                </div>
+
+                <div class="kpi-value">
+                    {value}
+                </div>
+
+                <div class="kpi-note">
+                    {note}
+                </div>
+
             </div>
             """,
             unsafe_allow_html=True
         )
 
 
+k1, k2, k3, k4 = st.columns(4)
+
 show_kpi(
-    kpi1,
+    k1,
     "Total Nurses",
     f"{total_nurses:,}",
     "Records in current selection"
 )
 
 show_kpi(
-    kpi2,
+    k2,
     "Good Practice",
     f"{good_percentage:.1f}%",
-    f"{good_count:,} nurses"
+    f"{good_count} nurses"
 )
 
 show_kpi(
-    kpi3,
+    k3,
     "Poor Practice",
     f"{poor_percentage:.1f}%",
-    f"{poor_count:,} nurses"
+    f"{poor_count} nurses"
 )
 
 show_kpi(
-    kpi4,
-    score_label,
-    score_value,
-    "Mean score in current selection"
+    k4,
+    "Average Practice Score",
+    f"{average_score:.1f}%"
+    if score_col and pd.notna(average_score)
+    else "N/A",
+    "Mean practice score"
+    if score_col
+    else "Score unavailable"
 )
+
 
 st.markdown("<br>", unsafe_allow_html=True)
 
 
 # ==========================================================
-# 12. ANALYSIS NAVIGATION
+# 13. ANALYSIS TABS
 # ==========================================================
 
 tab1, tab2, tab3 = st.tabs([
@@ -521,7 +537,7 @@ tab1, tab2, tab3 = st.tabs([
 
 
 # ==========================================================
-# TAB 1: HOSPITAL WARD
+# TAB 1: HOSPITAL WARD ANALYSIS
 # ==========================================================
 
 with tab1:
@@ -529,51 +545,61 @@ with tab1:
     st.markdown("### Practice Across Hospital Wards")
 
     st.write(
-        "Explore how good and poor pressure injury prevention "
-        "practices are distributed across different hospital wards."
+        "Compare the distribution of good and poor pressure "
+        "injury prevention practices across hospital wards."
     )
 
-    ward_percentage = pd.crosstab(
-        view[ward_col],
-        view[practice_col],
-        normalize="index"
-    ).mul(100).round(1)
-
-
     # ----------------------------------------------
-    # CHART 1: PRACTICE CATEGORY
+    # CHART 1: GROUPED BAR CHART
     # ----------------------------------------------
 
-    st.markdown("#### 1. Practice Category Distribution")
+    st.markdown("#### 1. Practice Category Comparison")
 
-    ward_long = (
-        ward_percentage.reset_index()
-        .melt(
-            id_vars=ward_col,
-            var_name="Practice Category",
-            value_name="Percentage"
+    ward_summary = (
+        view.groupby(
+            [ward_col, practice_col],
+            observed=True
         )
+        .size()
+        .reset_index(name="Number of Nurses")
+    )
+
+    ward_summary["Percentage"] = (
+        ward_summary["Number of Nurses"]
+        / ward_summary.groupby(ward_col)["Number of Nurses"]
+        .transform("sum")
+        * 100
     )
 
     fig1 = px.bar(
-        ward_long,
+        ward_summary,
         x=ward_col,
         y="Percentage",
-        color="Practice Category",
+        color=practice_col,
+        barmode="group",
         color_discrete_map=practice_colors,
-        barmode="stack",
-        text_auto=".1f"
+        text=ward_summary["Percentage"].map(
+            lambda x: f"{x:.1f}%"
+        ),
+        custom_data=["Number of Nurses"],
+        hover_data={
+            "Number of Nurses": True,
+            "Percentage": ":.1f",
+            ward_col: True
+        }
+    )
+
+    fig1.update_traces(
+        textposition="outside"
     )
 
     fig1.update_layout(
         template="plotly_white",
-        height=420,
+        height=430,
         yaxis_title="Percentage (%)",
         xaxis_title="Hospital Ward",
-        yaxis_range=[0, 100],
         legend_title="Practice Category",
-        margin=dict(l=20, r=20, t=30, b=20),
-        font=dict(color=TEXT)
+        margin=dict(l=20, r=20, t=30, b=20)
     )
 
     st.plotly_chart(
@@ -584,9 +610,9 @@ with tab1:
     st.markdown(
         """
         <div class="info-box">
-        <b>How to interpret:</b> Each bar represents 100% of nurses
-        within a ward. The different shades indicate the proportion
-        of each practice category.
+        <b>Interpretation:</b> The grouped bar chart compares
+        the percentages of good and poor practices across
+        different hospital wards.
         </div>
         """,
         unsafe_allow_html=True
@@ -594,24 +620,19 @@ with tab1:
 
 
     # ----------------------------------------------
-    # CHART 2: PRACTICE SCORE
+    # CHART 2: BOX PLOT
     # ----------------------------------------------
 
     if score_col:
 
         st.markdown("#### 2. Practice Score Distribution")
 
-        ward_color_map = {
-            ward: BLUE_PALETTE[i % len(BLUE_PALETTE)]
-            for i, ward in enumerate(ward_options)
-        }
-
         fig2 = px.box(
             view.dropna(subset=[score_col]),
             x=ward_col,
             y=score_col,
             color=ward_col,
-            color_discrete_map=ward_color_map,
+            color_discrete_sequence=BLUE_PALETTE,
             points="outliers"
         )
 
@@ -619,9 +640,8 @@ with tab1:
             template="plotly_white",
             height=420,
             xaxis_title="Hospital Ward",
-            yaxis_title="Practice Score",
-            legend_title="Hospital Ward",
-            margin=dict(l=20, r=20, t=30, b=20)
+            yaxis_title="Practice Score (%)",
+            showlegend=False
         )
 
         st.plotly_chart(
@@ -632,8 +652,9 @@ with tab1:
         st.markdown(
             """
             <div class="info-box">
-            <b>How to interpret:</b> The box plot compares the median
-            and spread of practice scores across hospital wards.
+            <b>Interpretation:</b> The box plot compares the
+            median, variation and distribution of practice scores
+            among nurses in different hospital wards.
             </div>
             """,
             unsafe_allow_html=True
@@ -641,19 +662,20 @@ with tab1:
 
 
     # ----------------------------------------------
-    # SUMMARY TABLE
+    # TABLE
     # ----------------------------------------------
 
-    with st.expander("View Ward Practice Summary"):
+    with st.expander("View Ward Summary Table"):
 
         st.dataframe(
-            ward_percentage,
-            use_container_width=True
+            ward_summary,
+            use_container_width=True,
+            hide_index=True
         )
 
 
 # ==========================================================
-# TAB 2: WORKING EXPERIENCE
+# TAB 2: WORKING EXPERIENCE ANALYSIS
 # ==========================================================
 
 with tab2:
@@ -663,50 +685,60 @@ with tab2:
     if experience_col:
 
         st.write(
-            "Explore how nurses' pressure injury prevention "
-            "practices differ according to their working experience."
+            "Explore differences in nurses' pressure injury "
+            "prevention practices according to working experience."
         )
 
-        experience_percentage = pd.crosstab(
-            view[experience_col],
-            view[practice_col],
-            normalize="index"
-        ).mul(100).round(1)
-
-
         # ------------------------------------------
-        # CHART 1: PRACTICE CATEGORY
+        # CHART 1: HORIZONTAL GROUPED BAR
         # ------------------------------------------
 
-        st.markdown("#### 1. Practice Categories by Experience")
+        st.markdown("#### 1. Practice Comparison by Experience")
 
-        exp_long = (
-            experience_percentage.reset_index()
-            .melt(
-                id_vars=experience_col,
-                var_name="Practice Category",
-                value_name="Percentage"
+        experience_summary = (
+            view.groupby(
+                [experience_col, practice_col],
+                observed=True
             )
+            .size()
+            .reset_index(name="Number of Nurses")
+        )
+
+        experience_summary["Percentage"] = (
+            experience_summary["Number of Nurses"]
+            / experience_summary.groupby(
+                experience_col
+            )["Number of Nurses"].transform("sum")
+            * 100
         )
 
         fig3 = px.bar(
-            exp_long,
-            x=experience_col,
-            y="Percentage",
-            color="Practice Category",
+            experience_summary,
+            x="Percentage",
+            y=experience_col,
+            color=practice_col,
+            orientation="h",
+            barmode="group",
             color_discrete_map=practice_colors,
-            barmode="stack",
-            text_auto=".1f"
+            text=experience_summary["Percentage"].map(
+                lambda x: f"{x:.1f}%"
+            ),
+            hover_data={
+                "Number of Nurses": True,
+                "Percentage": ":.1f"
+            }
+        )
+
+        fig3.update_traces(
+            textposition="outside"
         )
 
         fig3.update_layout(
             template="plotly_white",
-            height=420,
-            xaxis_title="Working Experience",
-            yaxis_title="Percentage (%)",
-            yaxis_range=[0, 100],
-            legend_title="Practice Category",
-            margin=dict(l=20, r=20, t=30, b=20)
+            height=430,
+            xaxis_title="Percentage (%)",
+            yaxis_title="Working Experience",
+            legend_title="Practice Category"
         )
 
         st.plotly_chart(
@@ -717,8 +749,9 @@ with tab2:
         st.markdown(
             """
             <div class="info-box">
-            <b>How to interpret:</b> Compare the percentage of good
-            and poor practices within each working experience group.
+            <b>Interpretation:</b> The horizontal grouped bar chart
+            compares the proportion of good and poor practices
+            across working experience groups.
             </div>
             """,
             unsafe_allow_html=True
@@ -726,34 +759,57 @@ with tab2:
 
 
         # ------------------------------------------
-        # CHART 2: PRACTICE SCORE
+        # CHART 2: DOT PLOT
         # ------------------------------------------
 
         if score_col:
 
-            st.markdown("#### 2. Practice Score Distribution")
+            st.markdown("#### 2. Average Practice Score")
 
-            experience_color_map = {
-                exp: BLUE_PALETTE[i % len(BLUE_PALETTE)]
-                for i, exp in enumerate(experience_options)
-            }
+            score_summary = (
+                view.groupby(
+                    experience_col,
+                    observed=True
+                )[score_col]
+                .agg(
+                    Average_Score="mean",
+                    Nurse_Count="count"
+                )
+                .reset_index()
+            )
 
-            fig4 = px.box(
-                view.dropna(subset=[score_col]),
-                x=experience_col,
-                y=score_col,
-                color=experience_col,
-                color_discrete_map=experience_color_map,
-                points="outliers"
+            fig4 = px.scatter(
+                score_summary,
+                x="Average_Score",
+                y=experience_col,
+                size="Nurse_Count",
+                color="Average_Score",
+                color_continuous_scale=[
+                    "#B9D5EA",
+                    "#75A9D1",
+                    "#3977A8",
+                    "#193B5A"
+                ],
+                text=score_summary["Average_Score"].map(
+                    lambda x: f"{x:.1f}%"
+                ),
+                hover_data={
+                    "Nurse_Count": True,
+                    "Average_Score": ":.2f"
+                },
+                title="Average Practice Score by Working Experience"
+            )
+
+            fig4.update_traces(
+                textposition="middle right"
             )
 
             fig4.update_layout(
                 template="plotly_white",
-                height=420,
-                xaxis_title="Working Experience",
-                yaxis_title="Practice Score",
-                legend_title="Working Experience",
-                margin=dict(l=20, r=20, t=30, b=20)
+                height=400,
+                xaxis_title="Average Practice Score (%)",
+                yaxis_title="Working Experience",
+                coloraxis_showscale=False
             )
 
             st.plotly_chart(
@@ -761,16 +817,28 @@ with tab2:
                 use_container_width=True
             )
 
+            st.markdown(
+                """
+                <div class="info-box">
+                <b>Interpretation:</b> Each dot represents the average
+                practice score for an experience group. Larger dots
+                indicate groups with more nurses.
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
 
         # ------------------------------------------
-        # SUMMARY TABLE
+        # TABLE
         # ------------------------------------------
 
-        with st.expander("View Working Experience Summary"):
+        with st.expander("View Experience Summary Table"):
 
             st.dataframe(
-                experience_percentage,
-                use_container_width=True
+                experience_summary,
+                use_container_width=True,
+                hide_index=True
             )
 
     else:
@@ -794,7 +862,6 @@ with tab3:
             "Examine the distribution of poor practices across "
             "hospital wards and working experience levels together."
         )
-
 
         # ------------------------------------------
         # CHART 1: HEATMAP
@@ -864,8 +931,7 @@ with tab3:
             template="plotly_white",
             height=430,
             xaxis_title="Working Experience",
-            yaxis_title="Hospital Ward",
-            margin=dict(l=20, r=20, t=30, b=20)
+            yaxis_title="Hospital Ward"
         )
 
         st.plotly_chart(
@@ -876,10 +942,9 @@ with tab3:
         st.markdown(
             """
             <div class="info-box">
-            <b>How to interpret:</b> Darker blue indicates a higher
+            <b>Interpretation:</b> Darker blue represents a higher
             percentage of poor practices. Hover over each cell to
-            view the percentage and number of nurses in that group.
-            Interpret small groups cautiously.
+            see the percentage and number of nurses.
             </div>
             """,
             unsafe_allow_html=True
@@ -887,21 +952,24 @@ with tab3:
 
 
         # ------------------------------------------
-        # SUMMARY TABLE
+        # CHART 2: DETAILED RESULTS
         # ------------------------------------------
 
-        st.markdown("#### 2. Combined Practice Summary")
+        st.markdown("#### 2. Combined Results")
+
+        display_summary = poor_summary.rename(
+            columns={
+                "Poor_Percentage": "Poor Practice (%)",
+                "Nurse_Count": "Number of Nurses"
+            }
+        )
 
         with st.expander("View Detailed Results"):
 
             st.dataframe(
-                poor_summary.rename(
-                    columns={
-                        "Poor_Percentage": "Poor Practice (%)",
-                        "Nurse_Count": "Number of Nurses"
-                    }
-                ),
-                use_container_width=True
+                display_summary,
+                use_container_width=True,
+                hide_index=True
             )
 
     else:
@@ -912,7 +980,7 @@ with tab3:
 
 
 # ==========================================================
-# 13. FOOTER
+# 14. FOOTER
 # ==========================================================
 
 st.divider()
@@ -920,9 +988,11 @@ st.divider()
 st.markdown(
     """
     <div style="text-align:center; padding:12px;">
+
         <p style="color:#718096; font-size:12px;">
             Scientific Visualization Group Project | Group 6
         </p>
+
     </div>
     """,
     unsafe_allow_html=True
