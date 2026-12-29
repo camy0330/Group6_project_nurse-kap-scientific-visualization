@@ -22,10 +22,10 @@ ITEMS = [f"k{i}" for i in range(1, 29)]
 EXP_LABELS = {1: "Less than 1 year", 2: "1–4 years", 3: "5–10 years", 4: "11 years and above"}
 EDU_ORDER = ["Diploma", "Advanced Diploma/Certificate", "Degree", "Master/PhD"]
 EXP_ORDER = list(EXP_LABELS.values())
-LEVEL_COLOURS = {"Low": "#F9D5E2", "Moderate": "#E48FB1", "High": "#93305C"}
-PINK = "#D45D8C"
-PLUM = "#6B2147"
-INK = "#4A3540"
+LEVEL_COLOURS = {"Low": "#FBD3A8", "Moderate": "#F08A3C", "High": "#A83F0B"}
+ORANGE = "#E2711D"
+HEADING = "#7A3206"
+INK = "#3D3530"
 SMALL_GROUP = 15
 BOX_NOTE = "Each dot is one nurse. The box holds the middle half of the scores and the line inside it is the median."
 LEVEL_NOTE = "Each bar adds up to 100%. Segments under 7% have no label; hover to see the value."
@@ -100,7 +100,7 @@ def finding(html):
 
 def show(fig, key, note=None, height=430):
     fig.update_layout(template="plotly_white", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=height, margin=dict(t=60, l=10, r=10, b=10),
-                      font=dict(size=13, color=INK), title_font=dict(size=16, color=PLUM))
+                      font=dict(size=13, color=INK), title_font=dict(size=16, color=HEADING))
     with st.container(border=True, key=f"card_{key}"):
         st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
         if note:
@@ -121,11 +121,11 @@ def box_chart(data, factor, order, title):
     data = data.assign(Group=data[factor].map(names))
     fig = px.box(data, x="Group", y=SCORE, points="all", category_orders={"Group": list(names.values())},
                  hover_data={"Working (years)": True, LEVEL: True},
-                 color_discrete_sequence=[PINK], title=title,
+                 color_discrete_sequence=[ORANGE], title=title,
                  labels={SCORE: "Knowledge score (%)", "Group": "", "Working (years)": "Years of experience",
                          LEVEL: "Knowledge level"})
     fig.update_traces(marker=dict(size=4, opacity=0.3), jitter=0.6, pointpos=0,
-                      fillcolor="rgba(244,184,206,0.45)", line=dict(width=2))
+                      fillcolor="rgba(251,211,168,0.5)", line=dict(width=2))
     return fig
 
 
@@ -144,12 +144,12 @@ def level_chart(data, factor, order, title):
                     marker=dict(color=colour, line=dict(color="white", width=2)),
                     text=[f"{v:.0f}%" if v >= 7 else "" for v in tab[level]],
                     textposition="inside", insidetextanchor="middle", textangle=0,
-                    textfont=dict(color="white" if level == "High" else PLUM),
+                    textfont=dict(color="white" if level == "High" else INK),
                     hovertemplate="%{y}<br>" + level + ": %{x:.1f}%<extra></extra>")
     fig.update_yaxes(autorange="reversed")
     fig.update_xaxes(range=[0, 100])
     fig.update_layout(barmode="stack", title=title, xaxis_title="Nurses in the group (%)",
-                      legend=dict(orientation="h", y=-0.25, x=0, traceorder="normal", entrywidth=70))
+                      legend=dict(orientation="h", y=-0.25, x=-0.35, traceorder="normal"))
     return fig
 
 
@@ -157,14 +157,14 @@ def trend_chart(data):
     """Circles sized by how many nurses share the same years and score, so none are hidden."""
     spots = data.groupby(["Working (years)", SCORE]).size().reset_index(name="Nurses")
     fig = px.scatter(spots, x="Working (years)", y=SCORE, size="Nurses", size_max=18, opacity=0.5,
-                     color_discrete_sequence=[PINK], title="Knowledge score against years of experience",
+                     color_discrete_sequence=[ORANGE], title="Knowledge score against years of experience",
                      labels={SCORE: "Knowledge score (%)", "Working (years)": "Years of working experience"})
     note = "Larger circles mean more nurses share the same years and score."
     if data["Working (years)"].nunique() > 1 and data[SCORE].nunique() > 1:
         slope, intercept, *_ = stats.linregress(data["Working (years)"], data[SCORE])
         xs = np.array([data["Working (years)"].min(), data["Working (years)"].max()])
         fig.add_trace(go.Scatter(x=xs, y=intercept + slope * xs, mode="lines", showlegend=False,
-                                 hoverinfo="skip", line=dict(color="#6B2147", width=2)))
+                                 hoverinfo="skip", line=dict(color="#2F4858", width=2.5)))
         rho, p = stats.spearmanr(data["Working (years)"], data[SCORE])
         note += f" Dark line: linear trend. Spearman correlation = {rho:.2f} ({p_text(p)})."
     return fig, note
@@ -176,9 +176,9 @@ def mean_chart(data, factor, order, title):
     fig = go.Figure(go.Scatter(
         x=s["mean"], y=[f"{g} (n = {n})<br><b>{m:.1f}%</b>" for g, n, m in zip(s[factor], s["count"], s["mean"])],
         mode="markers",
-        marker=dict(size=12, color=PINK), error_x=dict(array=s["ci"], thickness=2, color=PINK),
+        marker=dict(size=12, color=ORANGE), error_x=dict(array=s["ci"], thickness=2, color=ORANGE),
         hovertemplate="%{y}<br>Mean %{x:.1f}% ± %{error_x.array:.1f}<extra></extra>"))
-    fig.add_vline(x=data[SCORE].mean(), line_dash="dot", line_color="#8A6F7C",
+    fig.add_vline(x=data[SCORE].mean(), line_dash="dot", line_color="#2F4858",
                   annotation_text="Overall mean", annotation_position="bottom right")
     fig.update_yaxes(autorange="reversed")
     fig.update_layout(title=title, xaxis_title="Mean score (%) with 95% CI")
@@ -224,29 +224,29 @@ def test_result(data, factor, label):
 # --------------------------------
 st.markdown("""
 <style>
-.stApp { background-color: #FFF8FA; }
-header[data-testid="stHeader"] { background-color: #FFF8FA; }
-[data-testid="stSidebar"] { background-color: #FDEAF1; }
-[data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 { color: #6B2147; }
-.page-header { background: linear-gradient(120deg, #F9D5E2, #FDEAF1); border-left: 6px solid #D45D8C;
+.stApp { background-color: #FFFFFF; }
+header[data-testid="stHeader"] { background-color: #FFFFFF; }
+[data-testid="stSidebar"] { background-color: #FFF3E6; }
+[data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 { color: #7A3206; }
+.page-header { background: linear-gradient(120deg, #FFE0C2, #FFF3E6); border-left: 6px solid #E2711D;
                border-radius: 14px; padding: 26px 30px; margin-bottom: 18px; }
-.page-header .title { color: #6B2147; font-size: 32px; font-weight: 700; line-height: 1.25; }
-.page-header .author { color: #4A3540; font-size: 16px; margin-top: 10px; }
-.finding { background: #FDEAF1; border-left: 5px solid #D45D8C; border-radius: 10px; color: #4A3540;
+.page-header .title { color: #7A3206; font-size: 32px; font-weight: 700; line-height: 1.25; }
+.page-header .author { color: #3D3530; font-size: 16px; margin-top: 10px; }
+.finding { background: #FFF3E6; border-left: 5px solid #E2711D; border-radius: 10px; color: #3D3530;
            padding: 14px 18px; margin-bottom: 14px; line-height: 1.6; }
-.member { background: white; border: 1px solid #F4B8CE; border-radius: 12px; padding: 14px 16px;
-          color: #4A3540; font-size: 14px; line-height: 1.5; margin-bottom: 10px; }
-.member b { color: #6B2147; }
-[data-testid="stMetric"] { background: white; border-color: #F4B8CE; }
-[class*="st-key-card_"] { background: white; border-color: #F4B8CE; }
-[data-testid="stMetricValue"] { color: #93305C; }
-/* The app theme is blue; these rules turn the controls pink on this page only */
+.member { background: white; border: 1px solid #F6CFA8; border-radius: 12px; padding: 14px 16px;
+          color: #3D3530; font-size: 14px; line-height: 1.5; margin-bottom: 10px; }
+.member b { color: #7A3206; }
+[data-testid="stMetric"] { background: white; border-color: #F6CFA8; }
+[class*="st-key-card_"] { background: white; border-color: #F6CFA8; }
+[data-testid="stMetricValue"] { color: #B4480C; }
+/* The app theme is blue; these rules turn the controls orange on this page only */
 [data-testid="stMultiSelect"], [data-testid="stSlider"], [data-testid="stCheckbox"] {
-    filter: hue-rotate(140deg) saturate(0.9) brightness(1.15); }
-[data-testid="stRadio"] { filter: hue-rotate(140deg); }
+    filter: hue-rotate(188deg) saturate(1.15) brightness(1.15); }
+[data-testid="stRadio"] { filter: hue-rotate(188deg) saturate(1.6); }
 [data-testid="stRadioOption"] > div > div:first-child { box-shadow: 0 0 0 1px #8F8A8C; }
-[data-testid="stTab"][aria-selected="true"], [data-testid="stTab"][aria-selected="true"] * { color: #93305C !important; }
-[data-testid="stTab"] .react-aria-SelectionIndicator { background-color: #D45D8C !important; }
+[data-testid="stTab"][aria-selected="true"], [data-testid="stTab"][aria-selected="true"] * { color: #B4480C !important; }
+[data-testid="stTab"] .react-aria-SelectionIndicator { background-color: #E2711D !important; }
 </style>
 <div class="page-header">
 <div class="title">Nurses' Knowledge by Education and Working Experience</div>
@@ -350,7 +350,7 @@ with tab_both:
     text = [[f"{m:.1f}%<br>n = {int(n)}" if pd.notna(m) else ""
              for m, n in zip(mr, nr)] for mr, nr in zip(mean.values, count.values)]
     fig = go.Figure(go.Heatmap(z=mean.values, x=EXP_ORDER, y=EDU_ORDER, text=text, texttemplate="%{text}", textfont=dict(color=INK, size=13),
-                               colorscale=[[0, "#FFF0F5"], [1, "#EFA3C0"]], xgap=3, ygap=3, hoverongaps=False, showscale=False,
+                               colorscale=[[0, "#FFF1E2"], [1, "#F5A462"]], xgap=3, ygap=3, hoverongaps=False, showscale=False,
                                hovertemplate="%{y}, %{x}<br>%{text}<extra></extra>"))
     fig.update_xaxes(showgrid=False)
     fig.update_yaxes(autorange="reversed", showgrid=False)
@@ -368,7 +368,7 @@ with tab_items:
     if st.checkbox("Sort from hardest to easiest", value=True):
         items = items[(view[ITEMS] == "Correct").mean().sort_values().index]
     fig = go.Figure(go.Heatmap(z=items.values, x=[c.upper() for c in items.columns], y=items.index,
-                               colorscale=[[0, "#FFF3F7"], [0.5, "#EFA3C0"], [1, "#93305C"]], zmin=0, zmax=100, xgap=2, ygap=2,
+                               colorscale=[[0, "#FFF4E8"], [0.5, "#F5A055"], [1, "#A83F0B"]], zmin=0, zmax=100, xgap=2, ygap=2,
                                colorbar=dict(title="Correct (%)"),
                                hovertemplate="%{x}, %{y}<br>%{z:.0f}% correct<extra></extra>"))
     fig.update_xaxes(type="category", dtick=1)
