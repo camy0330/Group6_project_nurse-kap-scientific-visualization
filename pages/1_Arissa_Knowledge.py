@@ -6,7 +6,7 @@ import streamlit as st
 from pathlib import Path
 from scipy import stats
 
-st.set_page_config(page_title="Nurses' Knowledge Dashboard", page_icon="📘", layout="wide")
+st.set_page_config(page_title="Nurses' Knowledge Dashboard", layout="wide")
 
 # --------------------------------
 # SETTINGS
@@ -24,7 +24,12 @@ EDU_ORDER = ["Diploma", "Advanced Dip/Certificate", "Degree", "Master/PhD"]
 EXP_ORDER = list(EXP_LABELS.values())
 LEVEL_COLOURS = {"Low": "#9EC5E8", "Moderate": "#3E8AC4", "High": "#123B5D"}
 BLUE = "#247BA0"
+NAVY = "#123B5D"
+INK = "#334155"
 SMALL_GROUP = 15
+BOX_NOTE = "Each dot is one nurse. The box holds the middle half of the scores and the line inside it is the median."
+LEVEL_NOTE = "Each bar adds up to 100%. Segments under 7% have no label; hover to see the value."
+MEAN_NOTE = "Lines show the 95% confidence interval; the dotted line is the overall mean. The axis does not start at 0."
 
 
 # --------------------------------
@@ -86,41 +91,82 @@ def p_text(p):
     return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
 
 
-def show(fig, key, height=430):
-    fig.update_layout(template="plotly_white", height=height, margin=dict(t=60, l=10, r=10, b=10))
-    st.plotly_chart(fig, width="stretch", key=key)
+def show(fig, key, note=None, height=430):
+    fig.update_layout(template="plotly_white", height=height, margin=dict(t=60, l=10, r=10, b=10),
+                      font=dict(size=13, color=INK), title_font=dict(size=16, color=NAVY))
+    with st.container(border=True):
+        st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
+        if note:
+            st.caption(note)
+
+
+def with_n(data, factor, order):
+    """Group labels that include the number of nurses, in a fixed order."""
+    counts = data[factor].value_counts()
+    return {g: f"{g} (n = {counts[g]})" for g in order if g in counts.index}
 
 
 # --------------------------------
 # CHARTS
 # --------------------------------
 def box_chart(data, factor, order, title):
-    fig = px.box(data, x=factor, y=SCORE, points="all", category_orders={factor: order},
-                 hover_data={"Working (years)": True, "Ward/Unit": True, LEVEL: True},
+    names = with_n(data, factor, order)
+    data = data.assign(Group=data[factor].map(names))
+    fig = px.box(data, x="Group", y=SCORE, points="all", category_orders={"Group": list(names.values())},
+                 hover_data={"Working (years)": True, LEVEL: True},
                  color_discrete_sequence=[BLUE], title=title,
-                 labels={SCORE: "Knowledge score (%)", factor: ""})
-    fig.update_traces(marker=dict(size=4, opacity=0.35), jitter=0.5, pointpos=0)
+                 labels={SCORE: "Knowledge score (%)", "Group": ""})
+    fig.update_traces(marker=dict(size=4, opacity=0.3), jitter=0.6, pointpos=0,
+                      fillcolor="rgba(36,123,160,0.12)", line=dict(width=2))
     return fig
+
+
+def level_table(data, factor, order):
+    """Percentage of nurses at each knowledge level, per group."""
+    tab = pd.crosstab(data[factor], data[LEVEL], normalize="index").mul(100)
+    return tab.reindex(index=[g for g in order if g in tab.index], columns=list(LEVEL_COLOURS), fill_value=0)
 
 
 def level_chart(data, factor, order, title):
-    tab = data.groupby([factor, LEVEL]).size().reset_index(name="Nurses")
-    tab["Percent"] = tab["Nurses"] / tab.groupby(factor)["Nurses"].transform("sum") * 100
-    fig = px.bar(tab, y=factor, x="Percent", color=LEVEL, orientation="h",
-                 color_discrete_map=LEVEL_COLOURS, hover_data={"Nurses": True, "Percent": ":.1f"},
-                 category_orders={factor: order, LEVEL: ["Low", "Moderate", "High"]},
-                 text=tab["Percent"].map("{:.0f}%".format), title=title,
-                 labels={"Percent": "Nurses in the group (%)", factor: "", LEVEL: "Knowledge level"})
-    fig.update_traces(textposition="inside", marker_line=dict(color="white", width=2))
-    fig.update_layout(legend=dict(orientation="h", y=-0.22))
+    tab = level_table(data, factor, order)
+    names = with_n(data, factor, order)
+    fig = go.Figure()
+    for level, colour in LEVEL_COLOURS.items():
+        fig.add_bar(y=[names[g] for g in tab.index], x=tab[level], name=level, orientation="h",
+                    marker=dict(color=colour, line=dict(color="white", width=2)),
+                    text=[f"{v:.0f}%" if v >= 7 else "" for v in tab[level]],
+                    textposition="inside", insidetextanchor="middle", textangle=0,
+                    textfont=dict(color=NAVY if level == "Low" else "white"),
+                    hovertemplate="%{y}<br>" + level + ": %{x:.1f}%<extra></extra>")
+    fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(range=[0, 100])
+    fig.update_layout(barmode="stack", title=title, xaxis_title="Nurses in the group (%)",
+                      legend=dict(orientation="h", y=-0.25, traceorder="normal"))
     return fig
+
+
+def trend_chart(data):
+    """Circles sized by how many nurses share the same years and score, so none are hidden."""
+    spots = data.groupby(["Working (years)", SCORE]).size().reset_index(name="Nurses")
+    fig = px.scatter(spots, x="Working (years)", y=SCORE, size="Nurses", size_max=18, opacity=0.5,
+                     color_discrete_sequence=[BLUE], title="Knowledge score against years of experience",
+                     labels={SCORE: "Knowledge score (%)", "Working (years)": "Years of working experience"})
+    note = "Larger circles mean more nurses share the same years and score."
+    if data["Working (years)"].nunique() > 1 and data[SCORE].nunique() > 1:
+        slope, intercept, *_ = stats.linregress(data["Working (years)"], data[SCORE])
+        xs = np.array([data["Working (years)"].min(), data["Working (years)"].max()])
+        fig.add_trace(go.Scatter(x=xs, y=intercept + slope * xs, mode="lines", showlegend=False,
+                                 hoverinfo="skip", line=dict(color="#C05621", width=2)))
+        rho, p = stats.spearmanr(data["Working (years)"], data[SCORE])
+        note += f" Orange line: linear trend. Spearman correlation = {rho:.2f} ({p_text(p)})."
+    return fig, note
 
 
 def mean_chart(data, factor, order, title):
     s = group_summary(data, factor, order)
     s["ci"] = s["ci"].fillna(0)
     fig = go.Figure(go.Scatter(
-        x=s["mean"], y=[f"{g} (n={n})<br><b>{m:.1f}%</b>" for g, n, m in zip(s[factor], s["count"], s["mean"])],
+        x=s["mean"], y=[f"{g} (n = {n})<br><b>{m:.1f}%</b>" for g, n, m in zip(s[factor], s["count"], s["mean"])],
         mode="markers",
         marker=dict(size=12, color=BLUE), error_x=dict(array=s["ci"], thickness=2, color=BLUE),
         hovertemplate="%{y}<br>Mean %{x:.1f}% ± %{error_x.array:.1f}<extra></extra>"))
@@ -132,34 +178,43 @@ def mean_chart(data, factor, order, title):
 
 
 def test_result(data, factor, label):
+    """Plain-language finding first, then the statistics behind it."""
     r = kruskal_test(data, factor)
     if r is None:
-        st.info("Select at least two groups to run the comparison test.")
+        st.info("Select at least two groups to compare.")
         return
-    size = "small" if r["eta2"] < 0.06 else "medium" if r["eta2"] < 0.14 else "large"
-    s = group_summary(data, factor, data[factor].unique()).sort_values("mean")
+    order = EDU_ORDER if factor == EDU else EXP_ORDER
+    s = group_summary(data, factor, order).sort_values("mean")
     low, high = s.iloc[0], s.iloc[-1]
-    if r["p"] < 0.05:
-        text = f"Knowledge scores differ between {label} groups"
+    unique = kruskal_test(apply_filters(VERSIONS["Without repeated answers"]), factor)
+    if r["p"] >= 0.05:
+        text = f"There is no clear difference in knowledge between {label} groups."
+    elif unique and unique["p"] >= 0.05:
+        text = (f"Knowledge scores differ between {label} groups in these records, but the difference is no longer "
+                "clear when repeated answers are removed. Treat it as uncertain.")
     else:
-        text = f"No clear difference in knowledge scores between {label} groups"
-    st.info(
-        f"**{text}** (Kruskal–Wallis H = {r['H']:.2f}, {p_text(r['p'])}; effect size η² = {r['eta2']:.3f}, {size}).  \n"
-        f"Highest mean: **{high[factor]}** ({high['mean']:.1f}%, n = {high['count']}). "
-        f"Lowest mean: **{low[factor]}** ({low['mean']:.1f}%, n = {low['count']}).")
+        text = f"Knowledge scores differ between {label} groups."
+    st.info(f"**{text}**  \nHighest average: {high[factor]} ({high['mean']:.1f}%). "
+            f"Lowest average: {low[factor]} ({low['mean']:.1f}%).")
     small = s[s["count"] < SMALL_GROUP]
     if len(small):
-        st.caption("⚠️ Small groups, read with caution: "
-                   + ", ".join(f"{g} (n = {n})" for g, n in zip(small[factor], small["count"])))
-    with st.expander("Which groups differ? (pairwise comparisons)"):
-        st.dataframe(pairwise_tests(data, factor, EDU_ORDER if factor == EDU else EXP_ORDER),
-                     hide_index=True, width="stretch")
+        st.caption("Small groups, read with caution: "
+                   + ", ".join(f"{g} (n = {n})" for g, n in zip(small[factor], small["count"])) + ".")
+    with st.expander("Statistical details and exact values"):
+        size = "small" if r["eta2"] < 0.06 else "medium" if r["eta2"] < 0.14 else "large"
+        st.markdown(f"Kruskal–Wallis test: H = {r['H']:.2f}, {p_text(r['p'])}, "
+                    f"effect size η² = {r['eta2']:.3f} ({size}).")
+        exact = group_summary(data, factor, order).set_index(factor)[["count", "mean", "median", "std"]]
+        exact.columns = ["Nurses", "Mean (%)", "Median (%)", "Standard deviation"]
+        st.dataframe(exact.join(level_table(data, factor, order).add_suffix(" (%)")).round(1), width="stretch")
+        st.markdown("Pairwise comparisons (Mann–Whitney, Holm-adjusted)")
+        st.dataframe(pairwise_tests(data, factor, order), hide_index=True, width="stretch")
 
 
 # --------------------------------
 # TITLE
 # --------------------------------
-st.title("📘 Nurses' Knowledge by Education and Working Experience")
+st.title("Nurses' Knowledge by Education and Working Experience")
 st.markdown(
     "**Problem:** Nurses' knowledge of pressure injury prevention may vary with their professional background. "
     "However, it is not clear whether nurses in Sabah with different educational qualifications and years of "
@@ -172,7 +227,7 @@ st.markdown(
 # --------------------------------
 # SIDEBAR FILTERS
 # --------------------------------
-st.sidebar.header("🔎 Knowledge Filters")
+st.sidebar.header("Knowledge Filters")
 source = st.sidebar.radio("Records", ["All records", "Original only", "Without repeated answers"],
                           help="All = original + synthetic. 'Without repeated answers' removes rows flagged "
                                "possible_duplicate in the cleaned dataset.")
@@ -204,53 +259,42 @@ if view.empty:
 # OVERVIEW
 # --------------------------------
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Nurses", f"{len(view):,}")
-c2.metric("Mean knowledge score", f"{view[SCORE].mean():.1f}%")
-c3.metric("Low knowledge", f"{(view[LEVEL] == 'Low').mean() * 100:.1f}%")
-c4.metric("High knowledge", f"{(view[LEVEL] == 'High').mean() * 100:.1f}%")
+c1.metric("Nurses", f"{len(view):,}", border=True)
+c2.metric("Mean knowledge score", f"{view[SCORE].mean():.1f}%", border=True)
+c3.metric("Low knowledge", f"{(view[LEVEL] == 'Low').mean() * 100:.1f}%", border=True)
+c4.metric("High knowledge", f"{(view[LEVEL] == 'High').mean() * 100:.1f}%", border=True)
 st.caption("Knowledge score = correct answers out of 28 questions. In this dataset, Low is below 70%, "
            "Moderate is about 71–79% and High is above 80%.")
 
 tab_edu, tab_exp, tab_both, tab_items, tab_check = st.tabs(
-    ["🎓 Education", "🕒 Working experience", "🔗 Both factors", "❓ Question by question", "✅ Reliability check"])
+    ["Education", "Working experience", "Both factors", "Question by question", "Reliability check"])
 
 # --------------------------------
 # TAB 1: EDUCATION
 # --------------------------------
 with tab_edu:
     test_result(view, EDU, "education")
-    show(box_chart(view, EDU, EDU_ORDER, "Spread of knowledge scores by qualification"), "edu_box")
+    show(box_chart(view, EDU, EDU_ORDER, "Spread of knowledge scores by qualification"), "edu_box", BOX_NOTE)
     left, right = st.columns(2)
     with left:
-        show(level_chart(view, EDU, EDU_ORDER, "Knowledge level by qualification"), "edu_level")
+        show(level_chart(view, EDU, EDU_ORDER, "Knowledge level by qualification"), "edu_level", LEVEL_NOTE)
     with right:
-        show(mean_chart(view, EDU, EDU_ORDER, "Average score by qualification"), "edu_mean")
+        show(mean_chart(view, EDU, EDU_ORDER, "Average score by qualification"), "edu_mean", MEAN_NOTE)
 
 # --------------------------------
 # TAB 2: EXPERIENCE
 # --------------------------------
 with tab_exp:
     test_result(view, EXP, "experience")
-    show(box_chart(view, EXP, EXP_ORDER, "Spread of knowledge scores by working experience"), "exp_box")
+    show(box_chart(view, EXP, EXP_ORDER, "Spread of knowledge scores by working experience"), "exp_box", BOX_NOTE)
     left, right = st.columns(2)
     with left:
-        show(level_chart(view, EXP, EXP_ORDER, "Knowledge level by working experience"), "exp_level")
+        show(level_chart(view, EXP, EXP_ORDER, "Knowledge level by working experience"), "exp_level", LEVEL_NOTE)
     with right:
-        show(mean_chart(view, EXP, EXP_ORDER, "Average score by working experience"), "exp_mean")
+        show(mean_chart(view, EXP, EXP_ORDER, "Average score by working experience"), "exp_mean", MEAN_NOTE)
 
-    fig = px.scatter(view, x="Working (years)", y=SCORE, opacity=0.35, color_discrete_sequence=[BLUE],
-                     hover_data=[EDU, "Ward/Unit"], title="Knowledge score against exact years of experience",
-                     labels={SCORE: "Knowledge score (%)", "Working (years)": "Years of working experience"})
-    if view["Working (years)"].nunique() > 1 and view[SCORE].nunique() > 1:
-        slope, intercept, *_ = stats.linregress(view["Working (years)"], view[SCORE])
-        xs = np.array([view["Working (years)"].min(), view["Working (years)"].max()])
-        fig.add_trace(go.Scatter(x=xs, y=intercept + slope * xs, mode="lines", name="Linear trend",
-                                 line=dict(color="#C05621", width=2)))
-        rho, p = stats.spearmanr(view["Working (years)"], view[SCORE])
-        show(fig, "exp_scatter")
-        st.caption(f"Spearman correlation ρ = {rho:.2f} ({p_text(p)}).")
-    else:
-        show(fig, "exp_scatter")
+    fig, note = trend_chart(view)
+    show(fig, "exp_scatter", note)
 
 # --------------------------------
 # TAB 3: BOTH FACTORS
@@ -261,16 +305,15 @@ with tab_both:
     mean = grid.pivot(index=EDU, columns=EXP, values="mean").reindex(index=EDU_ORDER, columns=EXP_ORDER)
     count = grid.pivot(index=EDU, columns=EXP, values="count").reindex(index=EDU_ORDER, columns=EXP_ORDER).fillna(0)
     mean = mean.where(count >= min_n)
-    text = [[f"{m:.1f}%<br>n={int(n)}" if pd.notna(m) else (f"n={int(n)}" if n else "–")
+    text = [[f"{m:.1f}%<br>n = {int(n)}" if pd.notna(m) else ""
              for m, n in zip(mr, nr)] for mr, nr in zip(mean.values, count.values)]
     fig = go.Figure(go.Heatmap(z=mean.values, x=EXP_ORDER, y=EDU_ORDER, text=text, texttemplate="%{text}", textfont=dict(color="#1F2937", size=13),
-                               colorscale=[[0, "#EAF3FA"], [1, "#7DB3DC"]], xgap=3, ygap=3, hoverongaps=False,
-                               colorbar=dict(title="Mean score (%)"),
+                               colorscale=[[0, "#EAF3FA"], [1, "#7DB3DC"]], xgap=3, ygap=3, hoverongaps=False, showscale=False,
                                hovertemplate="%{y}, %{x}<br>%{text}<extra></extra>"))
-    fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_layout(title="Average knowledge score for each education and experience combination")
-    show(fig, "both_heat")
-    st.caption("Blank cells have too few nurses for a dependable average.")
+    show(fig, "both_heat", "Darker cells mean higher average scores. Blank cells have too few nurses to show.")
 
 # --------------------------------
 # TAB 4: QUESTIONS
@@ -289,7 +332,9 @@ with tab_items:
     fig.update_xaxes(type="category", dtick=1)
     fig.update_yaxes(autorange="reversed")
     fig.update_layout(title="Share of correct answers for each knowledge question (K1–K28)")
-    show(fig, "items_heat")
+    small = [g for g in order if (view[factor] == g).sum() < SMALL_GROUP]
+    show(fig, "items_heat", "Darker cells mean more nurses answered correctly."
+         + (f" Small groups, read with caution: {', '.join(small)}." if small else ""))
     hardest = (view[ITEMS] == "Correct").mean().mul(100).nsmallest(3)
     st.info("**Hardest questions:** " + ", ".join(f"{k.upper()} ({v:.0f}% correct)" for k, v in hardest.items()))
 
